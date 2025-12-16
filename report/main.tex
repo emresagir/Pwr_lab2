@@ -1,0 +1,276 @@
+\documentclass[11pt,a4paper]{article}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{color}
+\usepackage{booktabs}
+
+
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+\lstset{frame=tb,
+  language=python,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  basicstyle={\small\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3
+}
+
+\title{Lab 2: Energy Efficient Displays}
+\author{Your Name \\ Student ID}
+\author{Your Name \\ Student ID}
+
+\date{\today}
+
+\begin{document}
+
+
+\maketitle
+
+\section{Introduction}
+
+In this labratory, we are analyzing energy efficiency, 
+Complete later
+
+
+\section{Part 1: Energy Efficient Image Processing}
+
+\subsection{Implementation}
+First of all, python code implemented with the given instructions. 
+Then three implemented image transformation techniques tested with provided default image. 
+
+The three technique are, Hungry Blue, Histogram Equalization, Brightness Scaling with HSV.
+Their definitions are given in the Figure~\ref{fig:transformation_defs}.
+For hungry blue function, subtracting a value from all the pixels on the blue layer. 
+And clipping is done to avoid negative and over 255 for the pixels.
+For histogram equalization is done without a parameter and equalize hist function.
+
+Lastly, brightness scaling is done with transforming the rgb to hsv and multiplying v value which is the brightness.
+
+\begin{figure}[h]
+\centering
+\begin{lstlisting}
+def hungry_blue(img: np.ndarray, blue_sub: float):
+    out = img.copy().astype(np.float32)
+    out[:,:,2] = np.clip(out[:,:,2] - blue_sub, 0, 255) #Windowing between 0 to 255 with clip.
+    return out.astype(np.uint8)
+
+def hist_eq_on_value(img: np.ndarray):
+    hsv = rgb2hsv(img)
+    v_eq = equalize_hist(hsv[:,:,2])  # returns float in [0,1]
+    hsv2 = hsv.copy()
+    hsv2[:,:,2] = v_eq
+    rgb2 = hsv2rgb(hsv2)
+    return (rgb2 * 255).astype(np.uint8)
+
+# k > 1 getting brighter 
+# k < 1 getting darker
+def hsv_brightness_scale(img: np.ndarray, k: float):
+    hsv = rgb2hsv(img)
+    hsv2 = hsv.copy()
+    hsv2[:, :, 2] = np.clip(hsv[:, :, 2] * k, 0, 1.0)
+    rgb2 = hsv2rgb(hsv2)  
+    return (rgb2 * 255).astype(np.uint8)
+\end{lstlisting}
+\caption{Transformation function definitons}
+\label{fig:transformation_defs}
+\end{figure}
+
+\subsection{Testing}
+\subsubsection{Testing Different Transformation Techniques}
+In figure~\ref{fig:pareto_graph1}, transformation techniques are tested with different parameters.
+For hungry blue, blue substraction started from 0 and stepped up to 255. 
+Brightness scaling tested from 0 to 1. "1" being the darkest.
+
+At the end, techniques results are shown at figure~\ref{fig:image_transformations}, with parameters being 0.5 for brightness scaling and 255 for hungry blue.
+
+From the graph we can say the brightness scaling is overperforming hungry blue transformation.
+It gives better power saving with the same distortion levels. 
+The reason for this situation is that brightness scaling affects all color values (RGB) at the same time, on the contrary the Hungry blue effects only blue value.
+This results achieving more power save with little distortion. 
+Moreover, blue is already the weakest contributor in natural images, so the profit from eliminating the blue will result less power saving.
+Lastly, we can see histogram also overperforming hungry blue, but shadowed by the brightness scale aswell.
+
+
+{\graphicspath{{images}}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{Pareto_of_default_image_provided.png}
+  \caption{Pareto graph of different image transformation techniques}
+  \label{fig:pareto_graph1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+
+  % Top row
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{4.1.06.png}
+    \caption{Original}
+    \label{fig:original}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{fifty_brigth.png}
+    \caption{Fifty percent brightness}
+    \label{fig:fifty_bright}
+  \end{subfigure}
+
+  % Bottom row
+  \vspace{0.5cm}
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{half_blue_reduced.png}
+    \caption{Half Blue Reduced}
+    \label{fig:half_blue}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{histogram.png}
+    \caption{Histogram Equalized}
+    \label{fig:histogram_bottom}
+  \end{subfigure}
+
+  \caption{Comparison of Image Transformations}
+  \label{fig:image_transformations}
+\end{figure}
+
+Different techniques results are shown at figure~\ref{fig:image_transformations}.
+The resulting images shows, hungry blue is the most different to the human eye. 
+
+
+\subsubsection{Testing All Images}
+After testing with different transformation techniques, parameters decided with the histogram equalization value, its going to be the baseline because of it has no parameters.
+Histogram transformation gives us 2.77\% distortion. 
+Thus, the decided distortion percentage and parameters is 2.80\%, "18" for hungry blue, and 2.77\%, "0.815" for brightness scaling.
+This transformations applied to 218 different images provided. And created a table with minimum maximum and average values for each transformation methtod. 
+\begin{table}[htbp]
+\centering
+\caption{Power saving statistics for each transformation}
+\label{tab:power_saving_stats}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Transform} &
+\textbf{Mean PS (\%)} &
+\textbf{Min PS (\%)} &
+\textbf{Max PS (\%)} \\
+\midrule
+Bright scale & 17.18 & 16.85 & 18.46 \\
+Histogram    & -5.53 & -135.09 & 30.56 \\
+Hungry blue  & 6.43 & 2.78 & 20.24 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{table}[htbp]
+\centering
+\caption{Distortion statistics for each transformation}
+\label{tab:distortion_stats}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Transform} &
+\textbf{Mean Dist (\%)} &
+\textbf{Min Dist (\%)} &
+\textbf{Max Dist (\%)} \\
+\midrule
+Bright scale & 2.79 & 1.03 & 4.39 \\
+Histogram    & 3.47 & 0.69 & 8.81 \\
+Hungry blue  & 2.77 & 1.18 & 3.47 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+Table~\ref{tab:power_saving_stats} and Table~\ref{tab:distortion_stats}
+,summarize the power saving and distortion statistics for each transformation
+across the entire dataset. 
+Brightness scaling provides the highest and most consistent power savings with moderate distortion,
+while hungry blue achieves lower but stable savings depending on image color content. 
+Histogram equalization exhibits highly variable behavior, often increasing power consumption and producing higher distortion, 
+making it unsuitable for power-constrained display systems. 
+
+This highly variable behaviour of the histogram method is much more visible in the Figure~\ref{fig:distrubiton_graph1}.
+Moreover, brightness scaling is a little bit more spaced in distortion space compared to the hungry blue method.
+This is resulting from the hungry blue is only effecting one layer of the image array which is the blue. 
+So resulting distortion is more stable compared to the brightness scaling.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{../pareto_all_images.png}
+  \caption{Distrubiton of the methods on different images}
+  \label{fig:distrubiton_graph1}
+\end{figure}
+
+\subsection{Power Consumption Model}
+
+\subsection{Image Distortion Evaluation}
+
+\subsection{Image Transformation Techniques}
+
+\subsubsection{Hungry Blue}
+
+\subsubsection{Histogram Equalization}
+
+\subsubsection{Brightness/Contrast Modifications}
+
+\subsection{Results and Analysis}
+
+\subsubsection{Summary Tables}
+
+\subsubsection{Representative Examples}
+
+\subsubsection{Power/Distortion Tradeoff Analysis}
+
+\subsubsection{Pareto Curves}
+
+\subsection{Optimal Solution Selection}
+
+\section{Part 2: Dynamic Voltage Scaling}
+
+\subsection{DVS Power Model}
+
+\subsection{Voltage Scaling Effects}
+
+\subsection{Image Compensation Techniques}
+
+\subsubsection{Brightness Scaling}
+
+\subsubsection{Contrast Enhancement}
+
+\subsubsection{Combined Approaches}
+
+\subsection{Results and Analysis}
+
+\subsubsection{Summary Tables}
+
+\subsubsection{Representative Examples}
+
+\subsubsection{Optimal VDD and Compensation Selection}
+
+\section{Comparison Between Part 1 and Part 2}
+
+\section{Conclusions}
+
+\end{document}
