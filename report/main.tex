@@ -44,12 +44,6 @@
 
 \maketitle
 
-\section{Introduction}
-
-In this labratory, we are analyzing energy efficiency, 
-Complete later
-
-
 \section{Part 1: Energy Efficient Image Processing}
 
 \subsection{Implementation}
@@ -223,54 +217,255 @@ So resulting distortion is more stable compared to the brightness scaling.
   \label{fig:distrubiton_graph1}
 \end{figure}
 
-\subsection{Power Consumption Model}
-
-\subsection{Image Distortion Evaluation}
-
-\subsection{Image Transformation Techniques}
-
-\subsubsection{Hungry Blue}
-
-\subsubsection{Histogram Equalization}
-
-\subsubsection{Brightness/Contrast Modifications}
-
-\subsection{Results and Analysis}
-
-\subsubsection{Summary Tables}
-
-\subsubsection{Representative Examples}
-
-\subsubsection{Power/Distortion Tradeoff Analysis}
-
-\subsubsection{Pareto Curves}
-
-\subsection{Optimal Solution Selection}
 
 \section{Part 2: Dynamic Voltage Scaling}
 
-\subsection{DVS Power Model}
+\subsection{Implementation}
+\subsubsection{Computation Functions}
+First of all, compute pixel current and compute panel power functions 
+are implemented as in figure~\ref{fig:comp_defs} with instructions given in the laboratory guide. 
 
-\subsection{Voltage Scaling Effects}
+\begin{figure}[h]
+\centering
+\begin{lstlisting}
+def compute_pixel_current(
+    img_rgb: np.ndarray,
+    vdd: float,
+    p1: float = 4.251e-5,
+    p2: float = -3.029e-4,
+    p3: float = 3.024e-5,
+) -> np.ndarray:
 
-\subsection{Image Compensation Techniques}
+    img = img_rgb.astype(np.float64)
+    gain = (p1 * vdd + p2) 
+    i_cell = gain * (img / 255.0) + p3
+    return i_cell  # mA
 
-\subsubsection{Brightness Scaling}
 
-\subsubsection{Contrast Enhancement}
+def compute_panel_power(
+    i_cell: np.ndarray,
+    vdd: float,
+    p1: float = 4.251e-5,
+    p2: float = -3.029e-4,
+    p3: float = 3.024e-5,
+) -> Tuple[float, np.ndarray]:
 
-\subsubsection{Combined Approaches}
+    # maximum current per channel permitted at this vdd
+    i_cell_max = (p1 * vdd * 1.0) + (p2 * 1.0) + p3  # scalar, mA
 
-\subsection{Results and Analysis}
+    # clamp currents to the allowed maximum
+    i_after = np.minimum(i_cell, i_cell_max)
+    # clamp currents to the min 0.
+    i_after = np.maximum(i_after, 0)
 
-\subsubsection{Summary Tables}
+    # total current in mA (sum across pixels and channels)
+    total_current_mA = float(i_after.sum())
 
-\subsubsection{Representative Examples}
+    # power in mW (V * mA = mW)
+    total_power_mW = float(vdd * total_current_mA)
 
-\subsubsection{Optimal VDD and Compensation Selection}
+    return total_power_mW, i_after
 
-\section{Comparison Between Part 1 and Part 2}
+\end{lstlisting}
+\caption{Computation function denfinitions}
+\label{fig:comp_defs}
+\end{figure}
 
-\section{Conclusions}
+After the implementation, a small sweep test is being done.
+The voltage scaling done from 15 (default vdd) to 0 in figure~\ref{fig:vdd_scale_sweep} 
+And power save is being calculated.
+
+{\graphicspath{{images}}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{VDD_scale_sweep.png}
+  \caption{Vdd Scaling Sweep vs Power Save}
+  \label{fig:vdd_scale_sweep}
+\end{figure}
+
+As we can see from the figure~\ref{fig:vdd_scale_sweep}, 
+when the VDD scaling value decreases below 6.4, the power saving saturates.
+This is related to the given model (1). 
+
+\begin{equation}
+  I_{cell} = \left( \frac{p_1 V_{dd} D_{RGB}}{255} \right) + \left( \frac{p_2 D_{RGB}}{255} \right) + p_3
+\end{equation}
+
+After substituting given p values, 
+and solving the equation for Icell is smaller than zero, 
+the Vdd is dependent on these values in equation 2.
+Thus when the brightness is full (255), 
+the Vdd must not be smaller than 6.414 as shown in the equation 3.
+Because when it is smaller than that value, the Icell becomes negative. 
+And its being clamped in the compute panel power function. 
+As a result the Vdd values below ~6.4 results in black screen and 100\% power save.
+
+\begin{equation}
+  V_{dd} < 7.125 - \frac{181.397}{D_{RGB}}
+\end{equation}
+
+\begin{equation}
+  V_{dd} < 7.125 - \frac{181.397}{255} \qquad V_{dd} < 6.414 
+\end{equation}
+
+All tests after this point is being done, with Vdd is bigger than 7.
+
+\subsubsection{Image Compansation}
+Brightness, contrast, lastly both compansations in one function are implemented.
+Because they are relatively long, the report do not include the source code.
+
+Firstly, brighness compansation done. 
+Brightness compensation additive (b) calculated with this equation 4.
+Then, additive is being applied to the newly compensated RGB image (uint8), 
+which is being returned from the function. 
+\begin{equation}
+  b = mean(V_{orig} - V_{dvs\_no\_comp})
+\end{equation}
+
+Secondly, contrast compansation is done.
+The multiplicative factor b is calculated with the 
+same approach provided in the equation 4.
+Then it is applied to the newly compansated RGB and its returned.
+
+So basically, the brightness compansation adds the factor b, 
+the contrast compansation multiplies the factor b with the v of the hsv. 
+Key code part is provided in the figure~\ref{fig:key_line}
+
+As an extra, gamma compensation is introduced; 
+it is an nonlinear compensation technique, 
+unlike the previous linear techniques. 
+The loss of the luminance (eq.5) and then exponential of it is being calculated (eq.6).
+\begin{equation}
+    \gamma = \frac{\log(\bar{V}_{\text{orig}})}{\log(\bar{V}_{\text{dvs}})}
+\end{equation}
+\begin{equation}
+    V' = V^{\gamma}
+\end{equation}
+
+\begin{figure}[h]
+\centering
+\begin{lstlisting}
+    hsv_comp[:, :, 2] = np.clip(hsv_orig[:, :, 2] */+ factor, 0.0, 1.0)
+\end{lstlisting}
+\caption{Application of the factor b}
+\label{fig:key_line}
+\end{figure}
+
+Lastly, one more function is defined for doing both operation in the same time.
+
+As a result the Vdd sweep done again with different compansation approaches in figure~\ref{fig:diff_coms}
+As expected from the result, the compansation is making distortion worse.
+But in this part of the laboratory, the visual quality is the aim, 
+not the low distortion which they are not always correlated.
+Moreover the extra gamma technique is out-performing other techniques.
+The reason is that, it is nonlinear and performing more if the luminance loss is much, 
+and less if the luminance loss is litte. 
+Unlike other techniques which always multiply and increment without taking into account the luminance loss.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{diff_comp_graph_wVdd.png}
+  \caption{Vdd Sweep with different compansation approaches}
+  \label{fig:diff_coms}
+\end{figure}
+
+\subsection{Testing}
+
+The testing done to find the best compansation technique 
+to the eyes with a limited distortion value as 3\%. 
+
+Firstly, the sweep done again with a distortion value provided as 3\%. 
+Thus related Vdd values has been found for each technique.
+Then, the images went through compansation then DVS.
+
+In table~\ref{tab:method-comparison} the chosen VDD Power and 
+resulting power save with a Distortion limit is given. 
+The distortion had a minimal offset for finding better Vdd values.
+
+Lastly, the images with compansation techniques 
+given in the figure~\ref{fig:comp_techniques}. 
+Even though gamma is the best method to 
+achieve higher power save with less distortion, 
+the resuting image is worse than other and more darker in general.
+On the other hand, the Combined and Multiplicative 
+is tiny bit more closer to the Original image. 
+
+
+\begin{table}[h]
+\centering
+\caption{Comparison of Power Saving and Distance Percentages by Compansation methods}
+\label{tab:method-comparison}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{VDD Power} & \textbf{Save \%} & \textbf{Dist \%} \\
+\midrule
+No Comp        & 11.60 & 34.935 & 3.0548 \\
+Additive       & 12.32 & 20.869 & 2.9125 \\
+Multiplicative & 12.42 & 20.837 & 3.1393 \\
+Combined       & 12.61 & 16.283 & 2.9601 \\
+Gamma          & 12.02 & 23.891 & 2.9970 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{figure}[H]
+  \centering
+
+  % --- Row 1 ---
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{4.1.06.png}
+    \caption{Original}
+    \label{fig:original}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{./dvs_results/no_comp_v11.60_no_comp_dvs.png}
+    \caption{No Compensation Techniques}
+    \label{fig:no_comp}
+  \end{subfigure}
+
+  \vspace{0.5cm}
+
+  % --- Row 2 ---
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{./dvs_results/additive_v12.30_add_b0.0824_dvs.png}
+    \caption{Additive}
+    \label{fig:additive}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{./dvs_results/multiplicative_v12.40_mul_f1.1501_dvs.png}
+    \caption{Multiplicative}
+    \label{fig:multiplicative}
+  \end{subfigure}
+
+  \vspace{0.5cm}
+
+  % --- Row 3 ---
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{./dvs_results/combined_v12.60_comb_f1.1227_b0.0398_dvs.png}
+    \caption{Combined}
+    \label{fig:combined}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.45\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{./dvs_results/gamma_v12.00_gamma_g0.7374_dvs.png}
+    \caption{Gamma}
+    \label{fig:gamma}
+  \end{subfigure}
+
+  \caption{Comparison of Compensation Techniques}
+  \label{fig:comp_techniques}
+\end{figure}
+
+
+
+
 
 \end{document}
